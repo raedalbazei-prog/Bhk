@@ -1,0 +1,936 @@
+local Players = game:GetService("Players")
+local TweenService = game:GetService("TweenService")
+local UserInputService = game:GetService("UserInputService")
+local RunService = game:GetService("RunService")
+local Workspace = game:GetService("Workspace")
+local CollectionService = game:GetService("CollectionService")
+
+local LocalPlayer = Players.LocalPlayer
+local PlayerGui = LocalPlayer:WaitForChild("PlayerGui")
+
+if not LocalPlayer.Character then
+    LocalPlayer.CharacterAdded:Wait()
+end
+
+-- ESP System Variables
+local espEnabled = false
+local espObjects = {}
+
+-- ESP Functions (from your script)
+local function createESP(object, espType)
+    if not object or not object.Parent then return end
+    if espObjects[object] then return end
+    
+    pcall(function()
+        local targetPart = object
+        if object:IsA("Model") then
+            targetPart = object:FindFirstChildWhichIsA("BasePart", true)
+        end
+        
+        if not targetPart or not targetPart:IsA("BasePart") then return end
+        
+        local billboard = Instance.new("BillboardGui")
+        billboard.Name = "SecretESP"
+        billboard.Size = UDim2.new(0, 200, 0, 50)
+        billboard.StudsOffset = Vector3.new(0, 8, 0)
+        billboard.AlwaysOnTop = true
+        billboard.Adornee = targetPart
+        billboard.MaxDistance = 300
+        billboard.Parent = targetPart
+        
+        local textToShow = "🔍 SECRET"
+        local highlightColor = Color3.fromRGB(0, 150, 255)
+        if espType == "God" then
+            textToShow = "⭐ GOD"
+            highlightColor = Color3.fromRGB(255, 215, 0)
+        end
+        
+        local label = Instance.new("TextLabel")
+        label.Size = UDim2.new(1, 0, 1, 0)
+        label.BackgroundTransparency = 1
+        label.Text = textToShow
+        label.TextColor3 = highlightColor
+        label.TextStrokeTransparency = 0
+        label.TextStrokeColor3 = Color3.fromRGB(0, 0, 0)
+        label.Font = Enum.Font.GothamBold
+        label.TextSize = 22
+        label.Parent = billboard
+        
+        local highlight = Instance.new("Highlight")
+        highlight.Name = "SecretHighlight"
+        highlight.FillColor = highlightColor
+        highlight.OutlineColor = Color3.new(1, 1, 1)
+        highlight.FillTransparency = 0.2
+        highlight.OutlineTransparency = 0
+        highlight.Adornee = object
+        highlight.Parent = object
+        
+        espObjects[object] = {
+            billboard = billboard, 
+            highlight = highlight,
+            type = espType
+        }
+    end)
+end
+
+local function removeESP(object)
+    if espObjects[object] then
+        pcall(function()
+            if espObjects[object].billboard then
+                espObjects[object].billboard:Destroy()
+            end
+            if espObjects[object].highlight then
+                espObjects[object].highlight:Destroy()
+            end
+        end)
+        espObjects[object] = nil
+    end
+end
+
+local function hasSecretOrGod(object)
+    if object:IsA("Model") or object:IsA("BasePart") then
+        local name = object.Name:lower()
+        if name:find("secret") then
+            return "Secret"
+        end
+        if name == "god" then
+            return "God"
+        end
+        
+        if object:IsA("Model") then
+            for _, child in pairs(object:GetDescendants()) do
+                if child:IsA("StringValue") or child:IsA("TextLabel") or child:IsA("TextButton") then
+                    local text = ""
+                    if child:IsA("StringValue") then
+                        text = child.Value
+                    elseif child:IsA("TextLabel") or child:IsA("TextButton") then
+                        text = child.Text
+                    end
+                    
+                    text = text:lower()
+                    if text:find("secret") then
+                        return "Secret"
+                    end
+                    if text == "god" then
+                        return "God"
+                    end
+                end
+            end
+        end
+        
+        local tags = CollectionService:GetTags(object)
+        for _, tag in pairs(tags) do
+            local lowerTag = tag:lower()
+            if lowerTag:find("secret") then
+                return "Secret"
+            end
+            if lowerTag == "god" then
+                return "God"
+            end
+        end
+    end
+    return false
+end
+
+local function searchForTargets()
+    if not espEnabled then return end
+    
+    for _, object in pairs(Workspace:GetDescendants()) do
+        if espEnabled and (object:IsA("Model") or object:IsA("BasePart")) then
+            pcall(function()
+                local targetType = hasSecretOrGod(object)
+                if targetType then
+                    createESP(object, targetType)
+                end
+            end)
+        end
+    end
+end
+
+local function clearAllESP()
+    for object, _ in pairs(espObjects) do
+        removeESP(object)
+    end
+    espObjects = {}
+end
+
+local function startESP()
+    espEnabled = true
+    clearAllESP()
+    
+    searchForTargets()
+    
+    task.spawn(function()
+        while espEnabled do
+            task.wait(3)
+            searchForTargets()
+        end
+    end)
+    
+    Workspace.DescendantAdded:Connect(function(descendant)
+        if espEnabled then
+            task.wait(0.2)
+            pcall(function()
+                if descendant:IsA("Model") or descendant:IsA("BasePart") then
+                    local targetType = hasSecretOrGod(descendant)
+                    if targetType then
+                        createESP(descendant, targetType)
+                    end
+                end
+            end)
+        end
+    end)
+    
+    Workspace.DescendantRemoving:Connect(function(descendant)
+        removeESP(descendant)
+    end)
+end
+
+local function stopESP()
+    espEnabled = false
+    clearAllESP()
+end
+
+-- UI Creation
+local ScreenGui = Instance.new("ScreenGui")
+ScreenGui.Name = "StealBrainRotUI"
+ScreenGui.ResetOnSpawn = false
+ScreenGui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
+
+local success = pcall(function()
+    ScreenGui.Parent = game:GetService("CoreGui")
+end)
+if not success then
+    ScreenGui.Parent = PlayerGui
+end
+
+local BrainIcon = Instance.new("ImageButton")
+BrainIcon.Name = "BrainIcon"
+BrainIcon.Size = UDim2.new(0, 70, 0, 70)
+BrainIcon.Position = UDim2.new(0, 20, 0, 20)
+BrainIcon.AnchorPoint = Vector2.new(0, 0)
+BrainIcon.BackgroundColor3 = Color3.fromRGB(20, 0, 0)
+BrainIcon.BackgroundTransparency = 0.2
+BrainIcon.BorderSizePixel = 0
+BrainIcon.Image = "rbxassetid://9242918232"
+BrainIcon.ImageColor3 = Color3.fromRGB(180, 0, 0)
+BrainIcon.Active = true
+BrainIcon.Draggable = false
+BrainIcon.Parent = ScreenGui
+
+local IconCorner = Instance.new("UICorner")
+IconCorner.CornerRadius = UDim.new(1, 0)
+IconCorner.Parent = BrainIcon
+
+local IconStroke = Instance.new("UIStroke")
+IconStroke.Color = Color3.fromRGB(139, 0, 0)
+IconStroke.Thickness = 3
+IconStroke.Transparency = 0
+IconStroke.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
+IconStroke.Parent = BrainIcon
+
+local MainFrame = Instance.new("Frame")
+MainFrame.Name = "MainFrame"
+MainFrame.Size = UDim2.new(0, 0, 0, 0)
+MainFrame.Position = UDim2.new(0, 110, 0, 20)
+MainFrame.AnchorPoint = Vector2.new(0, 0)
+MainFrame.BackgroundColor3 = Color3.fromRGB(15, 0, 0)
+MainFrame.BorderSizePixel = 0
+MainFrame.Visible = false
+MainFrame.ClipsDescendants = true
+MainFrame.Active = true
+MainFrame.Parent = ScreenGui
+
+local MainCorner = Instance.new("UICorner")
+MainCorner.CornerRadius = UDim.new(0, 12)
+MainCorner.Parent = MainFrame
+
+local MainStroke = Instance.new("UIStroke")
+MainStroke.Color = Color3.fromRGB(139, 0, 0)
+MainStroke.Thickness = 2
+MainStroke.Transparency = 0
+MainStroke.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
+MainStroke.Parent = MainFrame
+
+local MainGradient = Instance.new("UIGradient")
+MainGradient.Color = ColorSequence.new({
+    ColorSequenceKeypoint.new(0, Color3.fromRGB(25, 0, 0)),
+    ColorSequenceKeypoint.new(1, Color3.fromRGB(10, 0, 0))
+})
+MainGradient.Rotation = 90
+MainGradient.Parent = MainFrame
+
+local TitleBar = Instance.new("Frame")
+TitleBar.Name = "TitleBar"
+TitleBar.Size = UDim2.new(1, -16, 0, 35)
+TitleBar.Position = UDim2.new(0, 8, 0, 8)
+TitleBar.BackgroundColor3 = Color3.fromRGB(80, 0, 0)
+TitleBar.BorderSizePixel = 0
+TitleBar.Active = true
+TitleBar.Parent = MainFrame
+
+local TitleCorner = Instance.new("UICorner")
+TitleCorner.CornerRadius = UDim.new(0, 8)
+TitleCorner.Parent = TitleBar
+
+local TitleGradient = Instance.new("UIGradient")
+TitleGradient.Color = ColorSequence.new({
+    ColorSequenceKeypoint.new(0, Color3.fromRGB(100, 0, 0)),
+    ColorSequenceKeypoint.new(1, Color3.fromRGB(60, 0, 0))
+})
+TitleGradient.Rotation = 90
+TitleGradient.Parent = TitleBar
+
+local TitleText = Instance.new("TextLabel")
+TitleText.Name = "TitleText"
+TitleText.Size = UDim2.new(1, -45, 1, 0)
+TitleText.Position = UDim2.new(0, 12, 0, 0)
+TitleText.BackgroundTransparency = 1
+TitleText.Text = "🧠 STEAL FROM BRAINROTS"
+TitleText.TextColor3 = Color3.fromRGB(220, 20, 60)
+TitleText.TextSize = 15
+TitleText.Font = Enum.Font.GothamBold
+TitleText.TextXAlignment = Enum.TextXAlignment.Left
+TitleText.TextStrokeTransparency = 0.8
+TitleText.Parent = TitleBar
+
+local CloseButton = Instance.new("TextButton")
+CloseButton.Name = "CloseButton"
+CloseButton.Size = UDim2.new(0, 25, 0, 25)
+CloseButton.Position = UDim2.new(1, -30, 0.5, -12.5)
+CloseButton.BackgroundColor3 = Color3.fromRGB(180, 0, 0)
+CloseButton.BorderSizePixel = 0
+CloseButton.Text = "✕"
+CloseButton.TextColor3 = Color3.fromRGB(255, 255, 255)
+CloseButton.TextSize = 18
+CloseButton.Font = Enum.Font.GothamBold
+CloseButton.AutoButtonColor = true
+CloseButton.Parent = TitleBar
+
+local CloseCorner = Instance.new("UICorner")
+CloseCorner.CornerRadius = UDim.new(1, 0)
+CloseCorner.Parent = CloseButton
+
+-- Tab Container
+local TabContainer = Instance.new("Frame")
+TabContainer.Name = "TabContainer"
+TabContainer.Size = UDim2.new(1, -16, 0, 35)
+TabContainer.Position = UDim2.new(0, 8, 0, 50)
+TabContainer.BackgroundTransparency = 1
+TabContainer.Parent = MainFrame
+
+-- Main Tab
+local MainTab = Instance.new("TextButton")
+MainTab.Name = "MainTab"
+MainTab.Size = UDim2.new(0.333, -2.66, 1, 0)
+MainTab.Position = UDim2.new(0, 0, 0, 0)
+MainTab.BackgroundColor3 = Color3.fromRGB(100, 0, 0)
+MainTab.BorderSizePixel = 0
+MainTab.Text = "MAIN"
+MainTab.TextColor3 = Color3.fromRGB(255, 255, 255)
+MainTab.TextSize = 13
+MainTab.Font = Enum.Font.GothamBold
+MainTab.Parent = TabContainer
+
+local MainTabCorner = Instance.new("UICorner")
+MainTabCorner.CornerRadius = UDim.new(0, 6)
+MainTabCorner.Parent = MainTab
+
+-- ESP Tab
+local ESPTab = Instance.new("TextButton")
+ESPTab.Name = "ESPTab"
+ESPTab.Size = UDim2.new(0.333, -2.66, 1, 0)
+ESPTab.Position = UDim2.new(0.333, 2.66, 0, 0)
+ESPTab.BackgroundColor3 = Color3.fromRGB(50, 0, 0)
+ESPTab.BorderSizePixel = 0
+ESPTab.Text = "ESP"
+ESPTab.TextColor3 = Color3.fromRGB(200, 200, 200)
+ESPTab.TextSize = 13
+ESPTab.Font = Enum.Font.GothamBold
+ESPTab.Parent = TabContainer
+
+local ESPTabCorner = Instance.new("UICorner")
+ESPTabCorner.CornerRadius = UDim.new(0, 6)
+ESPTabCorner.Parent = ESPTab
+
+-- Discord Tab
+local DiscordTab = Instance.new("TextButton")
+DiscordTab.Name = "DiscordTab"
+DiscordTab.Size = UDim2.new(0.333, -2.66, 1, 0)
+DiscordTab.Position = UDim2.new(0.666, 5.32, 0, 0)
+DiscordTab.BackgroundColor3 = Color3.fromRGB(50, 0, 0)
+DiscordTab.BorderSizePixel = 0
+DiscordTab.Text = "DISCORD"
+DiscordTab.TextColor3 = Color3.fromRGB(200, 200, 200)
+DiscordTab.TextSize = 13
+DiscordTab.Font = Enum.Font.GothamBold
+DiscordTab.Parent = TabContainer
+
+local DiscordTabCorner = Instance.new("UICorner")
+DiscordTabCorner.CornerRadius = UDim.new(0, 6)
+DiscordTabCorner.Parent = DiscordTab
+
+local ContentFrame = Instance.new("Frame")
+ContentFrame.Name = "ContentFrame"
+ContentFrame.Size = UDim2.new(1, -16, 1, -95)
+ContentFrame.Position = UDim2.new(0, 8, 0, 93)
+ContentFrame.BackgroundTransparency = 1
+ContentFrame.Parent = MainFrame
+
+-- Main Content
+local MainContent = Instance.new("Frame")
+MainContent.Name = "MainContent"
+MainContent.Size = UDim2.new(1, 0, 1, 0)
+MainContent.BackgroundTransparency = 1
+MainContent.Visible = true
+MainContent.Parent = ContentFrame
+
+local SpeedLabel = Instance.new("TextLabel")
+SpeedLabel.Size = UDim2.new(1, -20, 0, 25)
+SpeedLabel.Position = UDim2.new(0, 10, 0, 10)
+SpeedLabel.BackgroundTransparency = 1
+SpeedLabel.Text = "⚡ Set Speed"
+SpeedLabel.TextColor3 = Color3.fromRGB(220, 20, 60)
+SpeedLabel.TextSize = 14
+SpeedLabel.Font = Enum.Font.GothamBold
+SpeedLabel.TextXAlignment = Enum.TextXAlignment.Left
+SpeedLabel.Parent = MainContent
+
+local SpeedBox = Instance.new("TextBox")
+SpeedBox.Size = UDim2.new(0.5, -15, 0, 35)
+SpeedBox.Position = UDim2.new(0, 10, 0, 40)
+SpeedBox.BackgroundColor3 = Color3.fromRGB(30, 0, 0)
+SpeedBox.BorderSizePixel = 0
+SpeedBox.Text = "16"
+SpeedBox.PlaceholderText = "Enter speed..."
+SpeedBox.TextColor3 = Color3.fromRGB(255, 255, 255)
+SpeedBox.PlaceholderColor3 = Color3.fromRGB(150, 150, 150)
+SpeedBox.TextSize = 14
+SpeedBox.Font = Enum.Font.Gotham
+SpeedBox.ClearTextOnFocus = false
+SpeedBox.Parent = MainContent
+
+local SpeedBoxCorner = Instance.new("UICorner")
+SpeedBoxCorner.CornerRadius = UDim.new(0, 6)
+SpeedBoxCorner.Parent = SpeedBox
+
+local SpeedBoxStroke = Instance.new("UIStroke")
+SpeedBoxStroke.Color = Color3.fromRGB(80, 0, 0)
+SpeedBoxStroke.Thickness = 1
+SpeedBoxStroke.Parent = SpeedBox
+
+local SpeedButton = Instance.new("TextButton")
+SpeedButton.Size = UDim2.new(0.5, -15, 0, 35)
+SpeedButton.Position = UDim2.new(0.5, 5, 0, 40)
+SpeedButton.BackgroundColor3 = Color3.fromRGB(80, 0, 0)
+SpeedButton.BorderSizePixel = 0
+SpeedButton.Text = "Apply Speed"
+SpeedButton.TextColor3 = Color3.fromRGB(255, 255, 255)
+SpeedButton.TextSize = 13
+SpeedButton.Font = Enum.Font.GothamBold
+SpeedButton.Parent = MainContent
+
+local SpeedButtonCorner = Instance.new("UICorner")
+SpeedButtonCorner.CornerRadius = UDim.new(0, 6)
+SpeedButtonCorner.Parent = SpeedButton
+
+local NoClipButton = Instance.new("TextButton")
+NoClipButton.Size = UDim2.new(1, -20, 0, 35)
+NoClipButton.Position = UDim2.new(0, 10, 0, 85)
+NoClipButton.BackgroundColor3 = Color3.fromRGB(139, 0, 0)
+NoClipButton.BorderSizePixel = 0
+NoClipButton.Text = "NoClip: OFF"
+NoClipButton.TextColor3 = Color3.fromRGB(255, 255, 255)
+NoClipButton.TextSize = 13
+NoClipButton.Font = Enum.Font.GothamBold
+NoClipButton.Parent = MainContent
+
+local NoClipCorner = Instance.new("UICorner")
+NoClipCorner.CornerRadius = UDim.new(0, 6)
+NoClipCorner.Parent = NoClipButton
+
+local InfJumpButton = Instance.new("TextButton")
+InfJumpButton.Size = UDim2.new(1, -20, 0, 35)
+InfJumpButton.Position = UDim2.new(0, 10, 0, 130)
+InfJumpButton.BackgroundColor3 = Color3.fromRGB(139, 0, 0)
+InfJumpButton.BorderSizePixel = 0
+InfJumpButton.Text = "Inf Jump: OFF"
+InfJumpButton.TextColor3 = Color3.fromRGB(255, 255, 255)
+InfJumpButton.TextSize = 13
+InfJumpButton.Font = Enum.Font.GothamBold
+InfJumpButton.Parent = MainContent
+
+local InfJumpCorner = Instance.new("UICorner")
+InfJumpCorner.CornerRadius = UDim.new(0, 6)
+InfJumpCorner.Parent = InfJumpButton
+
+-- ESP Content
+local ESPContent = Instance.new("Frame")
+ESPContent.Name = "ESPContent"
+ESPContent.Size = UDim2.new(1, 0, 1, 0)
+ESPContent.BackgroundTransparency = 1
+ESPContent.Visible = false
+ESPContent.Parent = ContentFrame
+
+local ESPTitle = Instance.new("TextLabel")
+ESPTitle.Size = UDim2.new(1, -20, 0, 30)
+ESPTitle.Position = UDim2.new(0, 10, 0, 20)
+ESPTitle.BackgroundTransparency = 1
+ESPTitle.Text = "👁️ ESP BEST"
+ESPTitle.TextColor3 = Color3.fromRGB(220, 20, 60)
+ESPTitle.TextSize = 16
+ESPTitle.Font = Enum.Font.GothamBold
+ESPTitle.TextXAlignment = Enum.TextXAlignment.Center
+ESPTitle.Parent = ESPContent
+
+local ESPToggleButton = Instance.new("TextButton")
+ESPToggleButton.Size = UDim2.new(1, -20, 0, 40)
+ESPToggleButton.Position = UDim2.new(0, 10, 0, 60)
+ESPToggleButton.BackgroundColor3 = Color3.fromRGB(139, 0, 0)
+ESPToggleButton.BorderSizePixel = 0
+ESPToggleButton.Text = "ESP: OFF"
+ESPToggleButton.TextColor3 = Color3.fromRGB(255, 255, 255)
+ESPToggleButton.TextSize = 14
+ESPToggleButton.Font = Enum.Font.GothamBold
+ESPToggleButton.Parent = ESPContent
+
+local ESPToggleCorner = Instance.new("UICorner")
+ESPToggleCorner.CornerRadius = UDim.new(0, 8)
+ESPToggleCorner.Parent = ESPToggleButton
+
+-- Discord Content
+local DiscordContent = Instance.new("Frame")
+DiscordContent.Name = "DiscordContent"
+DiscordContent.Size = UDim2.new(1, 0, 1, 0)
+DiscordContent.BackgroundTransparency = 1
+DiscordContent.Visible = false
+DiscordContent.Parent = ContentFrame
+
+local DiscordTitle = Instance.new("TextLabel")
+DiscordTitle.Size = UDim2.new(1, -20, 0, 30)
+DiscordTitle.Position = UDim2.new(0, 10, 0, 20)
+DiscordTitle.BackgroundTransparency = 1
+DiscordTitle.Text = "💬 Join Discord Server"
+DiscordTitle.TextColor3 = Color3.fromRGB(220, 20, 60)
+DiscordTitle.TextSize = 15
+DiscordTitle.Font = Enum.Font.GothamBold
+DiscordTitle.TextXAlignment = Enum.TextXAlignment.Center
+DiscordTitle.Parent = DiscordContent
+
+local DiscordBox = Instance.new("TextBox")
+DiscordBox.Size = UDim2.new(1, -20, 0, 40)
+DiscordBox.Position = UDim2.new(0, 10, 0, 60)
+DiscordBox.BackgroundColor3 = Color3.fromRGB(30, 0, 0)
+DiscordBox.BorderSizePixel = 0
+DiscordBox.Text = "https://discord.gg/C7YPQtGUC"
+DiscordBox.TextColor3 = Color3.fromRGB(150, 200, 255)
+DiscordBox.TextSize = 12
+DiscordBox.Font = Enum.Font.Gotham
+DiscordBox.TextEditable = false
+DiscordBox.ClearTextOnFocus = false
+DiscordBox.Parent = DiscordContent
+
+local DiscordBoxCorner = Instance.new("UICorner")
+DiscordBoxCorner.CornerRadius = UDim.new(0, 6)
+DiscordBoxCorner.Parent = DiscordBox
+
+local DiscordBoxStroke = Instance.new("UIStroke")
+DiscordBoxStroke.Color = Color3.fromRGB(80, 0, 0)
+DiscordBoxStroke.Thickness = 1
+DiscordBoxStroke.Parent = DiscordBox
+
+local CopyButton = Instance.new("TextButton")
+CopyButton.Size = UDim2.new(1, -20, 0, 40)
+CopyButton.Position = UDim2.new(0, 10, 0, 110)
+CopyButton.BackgroundColor3 = Color3.fromRGB(88, 101, 242)
+CopyButton.BorderSizePixel = 0
+CopyButton.Text = "📋 Copy Discord Server"
+CopyButton.TextColor3 = Color3.fromRGB(255, 255, 255)
+CopyButton.TextSize = 14
+CopyButton.Font = Enum.Font.GothamBold
+CopyButton.Parent = DiscordContent
+
+local CopyButtonCorner = Instance.new("UICorner")
+CopyButtonCorner.CornerRadius = UDim.new(0, 6)
+CopyButtonCorner.Parent = CopyButton
+
+local MadeByLabel = Instance.new("TextLabel")
+MadeByLabel.Name = "MadeByLabel"
+MadeByLabel.Size = UDim2.new(1, 0, 0, 25)
+MadeByLabel.Position = UDim2.new(0, 0, 1, -30)
+MadeByLabel.BackgroundTransparency = 1
+MadeByLabel.Text = "Made by Alien 👽"
+MadeByLabel.TextColor3 = Color3.fromRGB(220, 20, 60)
+MadeByLabel.TextSize = 13
+MadeByLabel.Font = Enum.Font.GothamBold
+MadeByLabel.TextXAlignment = Enum.TextXAlignment.Center
+MadeByLabel.TextStrokeTransparency = 0.7
+MadeByLabel.Parent = MainFrame
+
+-- ESP Button Function
+ESPToggleButton.MouseButton1Click:Connect(function()
+    espEnabled = not espEnabled
+    
+    if espEnabled then
+        ESPToggleButton.Text = "ESP: ON"
+        ESPToggleButton.BackgroundColor3 = Color3.fromRGB(0, 150, 0)
+        startESP()
+    else
+        ESPToggleButton.Text = "ESP: OFF"
+        ESPToggleButton.BackgroundColor3 = Color3.fromRGB(139, 0, 0)
+        stopESP()
+    end
+end)
+
+-- Original Movement Functions
+local noclipActive = false
+local infJumpActive = false
+local noclipConnection = nil
+local infJumpConnection = nil
+
+local function applySpeed()
+    local speed = tonumber(SpeedBox.Text)
+    if speed and speed > 0 and speed <= 500 then
+        local char = LocalPlayer.Character
+        if char then
+            local humanoid = char:FindFirstChild("Humanoid")
+            if humanoid then
+                humanoid.WalkSpeed = speed
+                
+                TweenService:Create(SpeedButton, TweenInfo.new(0.2), {BackgroundColor3 = Color3.fromRGB(0, 150, 0)}):Play()
+                task.wait(0.3)
+                TweenService:Create(SpeedButton, TweenInfo.new(0.2), {BackgroundColor3 = Color3.fromRGB(80, 0, 0)}):Play()
+            end
+        end
+    end
+end
+
+local function toggleNoClip()
+    noclipActive = not noclipActive
+    
+    if noclipActive then
+        NoClipButton.Text = "NoClip: ON"
+        NoClipButton.BackgroundColor3 = Color3.fromRGB(0, 150, 0)
+        
+        noclipConnection = RunService.Stepped:Connect(function()
+            local char = LocalPlayer.Character
+            if char then
+                for _, part in pairs(char:GetDescendants()) do
+                    if part:IsA("BasePart") then
+                        part.CanCollide = false
+                    end
+                end
+            end
+        end)
+    else
+        NoClipButton.Text = "NoClip: OFF"
+        NoClipButton.BackgroundColor3 = Color3.fromRGB(139, 0, 0)
+        
+        if noclipConnection then
+            noclipConnection:Disconnect()
+            noclipConnection = nil
+        end
+        
+        local char = LocalPlayer.Character
+        if char then
+            for _, part in pairs(char:GetDescendants()) do
+                if part:IsA("BasePart") then
+                    part.CanCollide = true
+                end
+            end
+        end
+    end
+end
+
+local function toggleInfJump()
+    infJumpActive = not infJumpActive
+    
+    if infJumpActive then
+        InfJumpButton.Text = "Inf Jump: ON"
+        InfJumpButton.BackgroundColor3 = Color3.fromRGB(0, 150, 0)
+        
+        infJumpConnection = UserInputService.JumpRequest:Connect(function()
+            local char = LocalPlayer.Character
+            if char then
+                local humanoid = char:FindFirstChild("Humanoid")
+                if humanoid then
+                    humanoid:ChangeState(Enum.HumanoidStateType.Jumping)
+                end
+            end
+        end)
+    else
+        InfJumpButton.Text = "Inf Jump: OFF"
+        InfJumpButton.BackgroundColor3 = Color3.fromRGB(139, 0, 0)
+        
+        if infJumpConnection then
+            infJumpConnection:Disconnect()
+            infJumpConnection = nil
+        end
+    end
+end
+
+SpeedButton.MouseButton1Click:Connect(applySpeed)
+NoClipButton.MouseButton1Click:Connect(toggleNoClip)
+InfJumpButton.MouseButton1Click:Connect(toggleInfJump)
+
+CopyButton.MouseButton1Click:Connect(function()
+    setclipboard("https://discord.gg/C7YPQtGUC")
+    CopyButton.Text = "✅ Copied!"
+    CopyButton.BackgroundColor3 = Color3.fromRGB(0, 150, 0)
+    task.wait(1.5)
+    CopyButton.Text = "📋 Copy Discord Server"
+    CopyButton.BackgroundColor3 = Color3.fromRGB(88, 101, 242)
+end)
+
+-- Tab Switching
+local function switchTab(tabName)
+    MainContent.Visible = false
+    ESPContent.Visible = false
+    DiscordContent.Visible = false
+    
+    MainTab.BackgroundColor3 = Color3.fromRGB(50, 0, 0)
+    MainTab.TextColor3 = Color3.fromRGB(200, 200, 200)
+    ESPTab.BackgroundColor3 = Color3.fromRGB(50, 0, 0)
+    ESPTab.TextColor3 = Color3.fromRGB(200, 200, 200)
+    DiscordTab.BackgroundColor3 = Color3.fromRGB(50, 0, 0)
+    DiscordTab.TextColor3 = Color3.fromRGB(200, 200, 200)
+    
+    if tabName == "Main" then
+        MainContent.Visible = true
+        MainTab.BackgroundColor3 = Color3.fromRGB(100, 0, 0)
+        MainTab.TextColor3 = Color3.fromRGB(255, 255, 255)
+    elseif tabName == "ESP" then
+        ESPContent.Visible = true
+        ESPTab.BackgroundColor3 = Color3.fromRGB(100, 0, 0)
+        ESPTab.TextColor3 = Color3.fromRGB(255, 255, 255)
+    elseif tabName == "Discord" then
+        DiscordContent.Visible = true
+        DiscordTab.BackgroundColor3 = Color3.fromRGB(100, 0, 0)
+        DiscordTab.TextColor3 = Color3.fromRGB(255, 255, 255)
+    end
+end
+
+MainTab.MouseButton1Click:Connect(function() switchTab("Main") end)
+ESPTab.MouseButton1Click:Connect(function() switchTab("ESP") end)
+DiscordTab.MouseButton1Click:Connect(function() switchTab("Discord") end)
+
+-- UI Dragging
+local iconDragging = false
+local iconDragInput
+local iconDragStart
+local iconStartPos
+
+local function updateIconDrag(input)
+    local delta = input.Position - iconDragStart
+    local newPosition = UDim2.new(
+        iconStartPos.X.Scale,
+        iconStartPos.X.Offset + delta.X,
+        iconStartPos.Y.Scale,
+        iconStartPos.Y.Offset + delta.Y
+    )
+    BrainIcon.Position = newPosition
+end
+
+BrainIcon.InputBegan:Connect(function(input)
+    if input.UserInputType == Enum.UserInputType.MouseButton1 or 
+       input.UserInputType == Enum.UserInputType.Touch then
+        iconDragging = true
+        iconDragStart = input.Position
+        iconStartPos = BrainIcon.Position
+        
+        input.Changed:Connect(function()
+            if input.UserInputState == Enum.UserInputState.End then
+                iconDragging = false
+            end
+        end)
+    end
+end)
+
+BrainIcon.InputChanged:Connect(function(input)
+    if input.UserInputType == Enum.UserInputType.MouseMovement or 
+       input.UserInputType == Enum.UserInputType.Touch then
+        iconDragInput = input
+    end
+end)
+
+UserInputService.InputChanged:Connect(function(input)
+    if input == iconDragInput and iconDragging then
+        updateIconDrag(input)
+    end
+end)
+
+local dragging = false
+local dragInput
+local dragStart
+local startPos
+
+local function updateDrag(input)
+    local delta = input.Position - dragStart
+    local newPosition = UDim2.new(
+        startPos.X.Scale,
+        startPos.X.Offset + delta.X,
+        startPos.Y.Scale,
+        startPos.Y.Offset + delta.Y
+    )
+    
+    TweenService:Create(
+        MainFrame,
+        TweenInfo.new(0.1, Enum.EasingStyle.Linear),
+        {Position = newPosition}
+    ):Play()
+end
+
+TitleBar.InputBegan:Connect(function(input)
+    if input.UserInputType == Enum.UserInputType.MouseButton1 or 
+       input.UserInputType == Enum.UserInputType.Touch then
+        dragging = true
+        dragStart = input.Position
+        startPos = MainFrame.Position
+        
+        input.Changed:Connect(function()
+            if input.UserInputState == Enum.UserInputState.End then
+                dragging = false
+            end
+        end)
+    end
+end)
+
+TitleBar.InputChanged:Connect(function(input)
+    if input.UserInputType == Enum.UserInputType.MouseMovement or 
+       input.UserInputType == Enum.UserInputType.Touch then
+        dragInput = input
+    end
+end)
+
+UserInputService.InputChanged:Connect(function(input)
+    if input == dragInput and dragging then
+        updateDrag(input)
+    end
+end)
+
+-- UI Open/Close
+local isOpen = false
+
+local function openUI()
+    isOpen = true
+    MainFrame.Visible = true
+    
+    local sizeTween = TweenService:Create(
+        MainFrame,
+        TweenInfo.new(0.4, Enum.EasingStyle.Back, Enum.EasingDirection.Out),
+        {Size = UDim2.new(0, 380, 0, 320)}
+    )
+    sizeTween:Play()
+    
+    TweenService:Create(
+        BrainIcon,
+        TweenInfo.new(0.3, Enum.EasingStyle.Quad),
+        {Rotation = 180, ImageColor3 = Color3.fromRGB(220, 20, 60)}
+    ):Play()
+end
+
+local function closeUI()
+    isOpen = false
+    
+    local sizeTween = TweenService:Create(
+        MainFrame,
+        TweenInfo.new(0.3, Enum.EasingStyle.Quad, Enum.EasingDirection.In),
+        {Size = UDim2.new(0, 0, 0, 0)}
+    )
+    sizeTween:Play()
+    
+    sizeTween.Completed:Connect(function()
+        MainFrame.Visible = false
+    end)
+    
+    TweenService:Create(
+        BrainIcon,
+        TweenInfo.new(0.3, Enum.EasingStyle.Quad),
+        {Rotation = 0, ImageColor3 = Color3.fromRGB(180, 0, 0)}
+    ):Play()
+end
+
+BrainIcon.MouseButton1Click:Connect(function()
+    if isOpen then
+        closeUI()
+    else
+        openUI()
+    end
+end)
+
+CloseButton.MouseButton1Click:Connect(function()
+    closeUI()
+end)
+
+BrainIcon.MouseEnter:Connect(function()
+    if not isOpen then
+        TweenService:Create(
+            BrainIcon,
+            TweenInfo.new(0.2),
+            {Size = UDim2.new(0, 75, 0, 75), ImageColor3 = Color3.fromRGB(220, 20, 60)}
+        ):Play()
+        
+        TweenService:Create(
+            IconStroke,
+            TweenInfo.new(0.2),
+            {Thickness = 4}
+        ):Play()
+    end
+end)
+
+BrainIcon.MouseLeave:Connect(function()
+    if not isOpen then
+        TweenService:Create(
+            BrainIcon,
+            TweenInfo.new(0.2),
+            {Size = UDim2.new(0, 70, 0, 70), ImageColor3 = Color3.fromRGB(180, 0, 0)}
+        ):Play()
+        
+        TweenService:Create(
+            IconStroke,
+            TweenInfo.new(0.2),
+            {Thickness = 3}
+        ):Play()
+    end
+end)
+
+CloseButton.MouseEnter:Connect(function()
+    TweenService:Create(
+        CloseButton,
+        TweenInfo.new(0.2),
+        {BackgroundColor3 = Color3.fromRGB(220, 20, 60), Size = UDim2.new(0, 28, 0, 28)}
+    ):Play()
+end)
+
+CloseButton.MouseLeave:Connect(function()
+    TweenService:Create(
+        CloseButton,
+        TweenInfo.new(0.2),
+        {BackgroundColor3 = Color3.fromRGB(180, 0, 0), Size = UDim2.new(0, 25, 0, 25)}
+    ):Play()
+end)
+
+task.spawn(function()
+    while task.wait(2) do
+        if not isOpen then
+            TweenService:Create(
+                IconStroke,
+                TweenInfo.new(0.5, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut),
+                {Transparency = 0.3}
+            ):Play()
+            task.wait(0.5)
+            TweenService:Create(
+                IconStroke,
+                TweenInfo.new(0.5, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut),
+                {Transparency = 0}
+            ):Play()
+        end
+    end
+end)
+
+task.wait(1)
+game:GetService("StarterGui"):SetCore("SendNotification", {
+    Title = "🧠 Steal from Brainrots",
+    Text = "UI Loaded! Click icon to open\nMade by Alien",
+    Duration = 5
+})
